@@ -40,7 +40,8 @@ local function local_name()
     return S.name
   end
   local ok, host = pcall(uv.os_gethostname)
-  S.name = (ok and host) or vim.env.USER or "peer"
+  -- $USER is unset on Windows, where the equivalent is $USERNAME.
+  S.name = (ok and host) or vim.env.USER or vim.env.USERNAME or "peer"
   return S.name
 end
 

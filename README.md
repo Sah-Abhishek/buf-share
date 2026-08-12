@@ -195,6 +195,49 @@ Tailscale or WireGuard work equally well and are less fiddly for a group.
 Connections that don't complete the handshake within 10 seconds are dropped,
 and a peer can't make you buffer more than 8 MiB of unframed data.
 
+## Windows
+
+Everything the plugin depends on is cross-platform — libuv TCP, `vim.uv.random()`
+(BCryptGenRandom on Windows), `vim.fn.sha256()`, and the buffer API. A Windows
+peer can host or join, mixed freely with Linux and macOS peers.
+
+Three differences worth knowing:
+
+**Config path.** The plugin spec goes in
+`%LOCALAPPDATA%\nvim\lua\plugins\share.lua` — i.e. `~/AppData/Local/nvim/`,
+not `~/.config/nvim/`. In PowerShell:
+
+```powershell
+mkdir -Force $env:LOCALAPPDATA\nvim\lua\plugins
+nvim $env:LOCALAPPDATA\nvim\lua\plugins\share.lua
+```
+
+**Firewall.** Only matters if the Windows machine is the *host*. Joining needs
+no inbound rule. To host, run once in an **Administrator** PowerShell:
+
+```powershell
+New-NetFirewallRule -DisplayName "nvim-share" -Direction Inbound `
+  -Protocol TCP -LocalPort 7777 -Action Allow -Profile Private
+```
+
+`-Profile Private` keeps the rule off public/coffee-shop networks. Also check
+the network is actually marked Private, or Windows blocks it regardless:
+
+```powershell
+Get-NetConnectionProfile
+```
+
+**WSL is a separate machine.** If Neovim runs inside WSL2, it has its own
+virtual network — its IP is *not* the Windows host's LAN IP. Joining outward
+from WSL2 works fine through NAT. *Hosting* from WSL2 does not: peers on the
+LAN can't reach it without `netsh interface portproxy` forwarding. If your
+Windows friend wants to host, the simplest fix is to use the native Windows
+build of Neovim rather than the WSL one.
+
+Line endings need no special handling — `nvim_buf_get_lines` returns lines
+without their terminator, so CRLF and LF peers interoperate, and each side
+writes its own `'fileformat'` on `:w`.
+
 ## Layout
 
 ```

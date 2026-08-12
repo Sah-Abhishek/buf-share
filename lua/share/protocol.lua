@@ -16,21 +16,36 @@ local MAX_FRAME = 8 * 1024 * 1024
 
 --------------------------------------------------------------------------- auth
 
+---@param bytes string
+---@return string
+local function to_hex(bytes)
+  return (bytes:gsub(".", function(c)
+    return string.format("%02x", c:byte())
+  end))
+end
+
 --- Random hex string of `nbytes` bytes.
---- Reads /dev/urandom where available and falls back to a weaker time-seeded
---- source (Windows) — the fallback only weakens replay resistance on a LAN,
---- not the secrecy of the shared secret itself.
+---
+--- uv.random() is libuv's cross-platform CSPRNG — getrandom(2) on Linux,
+--- BCryptGenRandom on Windows, arc4random on BSD/macOS — so this is equally
+--- sound on every platform Neovim runs on. The /dev/urandom and math.random
+--- paths below only exist for ancient libuv builds; math.random in particular
+--- is NOT cryptographically secure and merely degrades replay resistance of
+--- the handshake nonce. It never affects the secrecy of the shared secret.
 ---@param nbytes number
 ---@return string
 function M.random_hex(nbytes)
+  local ok, data = pcall(uv.random, nbytes)
+  if ok and type(data) == "string" and #data == nbytes then
+    return to_hex(data)
+  end
+
   local fd = uv.fs_open("/dev/urandom", "r", 438)
   if fd then
-    local ok, data = pcall(uv.fs_read, fd, nbytes, -1)
+    local read_ok, bytes = pcall(uv.fs_read, fd, nbytes, -1)
     pcall(uv.fs_close, fd)
-    if ok and type(data) == "string" and #data == nbytes then
-      return (data:gsub(".", function(c)
-        return string.format("%02x", c:byte())
-      end))
+    if read_ok and type(bytes) == "string" and #bytes == nbytes then
+      return to_hex(bytes)
     end
   end
 
